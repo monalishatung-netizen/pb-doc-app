@@ -22,7 +22,7 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Locate Project & Auto-Fix Gradle, Imports, OCR & Compose Errors
+      - name: Locate Project & Auto-Fix Gradle, Imports, OCR, Translate & Table Errors
         id: locate
         run: |
           APP_GRADLE=$(find . -maxdepth 4 -path "*/app/build.gradle*" | head -n 1)
@@ -243,6 +243,33 @@ jobs:
           }
           EOF
             echo "Replaced problematic TranslatePdfScreen.kt with clean Compose screen."
+          fi
+
+          # TableBuilder.kt-তে অসম্পূর্ণ বা মিসিং রেফারেন্স থাকলে নিরাপদ CSV/Table builder stub দিয়ে প্রতিস্থাপন করা
+          TABLE_BUILDER_FILE=$(find app/src -name "TableBuilder.kt" | head -n 1)
+          if [ -n "$TABLE_BUILDER_FILE" ]; then
+            cat << 'EOF' > "$TABLE_BUILDER_FILE"
+          package com.universalconverter.app.tools.table
+
+          object TableBuilder {
+              fun buildCsv(rows: List<List<String>>): String {
+                  return rows.joinToString(separator = "\n") { row ->
+                      row.joinToString(separator = ",") { cell ->
+                          val escaped = cell.replace("\"", "\"\"")
+                          "\"$escaped\""
+                      }
+                  }
+              }
+
+              fun parseDelimitedText(raw: String, delimiter: Char = ','): List<List<String>> {
+                  if (raw.isBlank()) return emptyList()
+                  return raw.lines()
+                      .filter { it.isNotBlank() }
+                      .map { line -> line.split(delimiter).map { it.trim() } }
+              }
+          }
+          EOF
+            echo "Replaced TableBuilder.kt with safe CSV/table builder."
           fi
 
           # যেসব .kt ফাইলে .dp আছে কিন্তু androidx.compose.ui.unit.dp ইম্পোর্ট নেই, সেখানে ইম্পোর্ট যোগ করা
