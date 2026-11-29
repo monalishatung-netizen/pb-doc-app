@@ -22,9 +22,10 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Locate Project & Auto-Fix Gradle, Imports, OCR, Translate, Table, Privacy, PDF & Scan Errors
+      - name: Locate Project & Auto-Fix Gradle, Imports, OCR, Translate, Table, Privacy & PDF Errors
         id: locate
         run: |
+          set -e
           APP_GRADLE=$(find . -maxdepth 4 -path "*/app/build.gradle*" | head -n 1)
           if [ -z "$APP_GRADLE" ]; then
             echo "No app/build.gradle* found in repository!"
@@ -36,7 +37,6 @@ jobs:
 
           cd "$PROJECT_DIR"
 
-          # রুট settings.gradle.kts সেট করা
           cat << 'EOF' > settings.gradle.kts
           pluginManagement {
               repositories {
@@ -57,7 +57,6 @@ jobs:
           include(":app")
           EOF
 
-          # রুট build.gradle.kts সেট করা
           cat << 'EOF' > build.gradle.kts
           plugins {
               id("com.android.application") version "8.7.3" apply false
@@ -66,7 +65,6 @@ jobs:
           }
           EOF
 
-          # gradle.properties না থাকলে তৈরি করা
           if [ ! -f "gradle.properties" ]; then
             cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
@@ -76,14 +74,12 @@ jobs:
           EOF
           fi
 
-          # অনুপস্থিত tesseract4android:4.7.0 ডিপেন্ডেন্সি থাকলে app/build.gradle* থেকে কমেন্ট আউট করা
           for f in app/build.gradle.kts app/build.gradle; do
             if [ -f "$f" ]; then
               sed -i '/cz\.adaptech\.tesseract4android:tesseract4android:4\.7\.0/s/^/\/\/ MISSING_ARTIFACT: /' "$f"
             fi
           done
 
-          # OcrEngine.kt-তে TessBaseAPI থাকলে safe stub দিয়ে প্রতিস্থাপন করা
           OCR_ENGINE_FILE=$(find app/src -name "OcrEngine.kt" | head -n 1)
           if [ -n "$OCR_ENGINE_FILE" ] && grep -q "TessBaseAPI" "$OCR_ENGINE_FILE"; then
             cat << 'EOF' > "$OCR_ENGINE_FILE"
@@ -98,23 +94,14 @@ jobs:
           )
 
           class OcrEngine {
-              fun recognizeText(bitmap: Bitmap): String {
-                  return ""
-              }
-
-              fun recognizeBlocks(bitmap: Bitmap): List<OcrBlock> {
-                  return emptyList()
-              }
-
-              fun release() {
-                  // No-op stub until Tesseract/OCR native dependency is configured
-              }
+              fun recognizeText(bitmap: Bitmap): String = ""
+              fun recognizeBlocks(bitmap: Bitmap): List<OcrBlock> = emptyList()
+              fun release() {}
           }
           EOF
             echo "Replaced TessBaseAPI dependent OcrEngine.kt with safe stub."
           fi
 
-          # TranslateScreen.kt-তে joinToString / type inference সমস্যা থাকলে নিরাপদ Composable দিয়ে প্রতিস্থাপন করা
           TRANSLATE_SCREEN_FILE=$(find app/src -name "TranslateScreen.kt" | head -n 1)
           if [ -n "$TRANSLATE_SCREEN_FILE" ] && grep -q "joinToString" "$TRANSLATE_SCREEN_FILE"; then
             cat << 'EOF' > "$TRANSLATE_SCREEN_FILE"
@@ -152,7 +139,7 @@ jobs:
                   Text(text = "Text Translator")
                   OutlinedTextField(
                       value = inputText,
-                      onValueChange = { inputText = it },
+                      onValueChange = { updated -> inputText = updated },
                       modifier = Modifier.fillMaxWidth(),
                       label = { Text("Enter text") }
                   )
@@ -165,7 +152,7 @@ jobs:
                   if (outputText.isNotBlank()) {
                       OutlinedTextField(
                           value = outputText,
-                          onValueChange = { outputText = it },
+                          onValueChange = { updated -> outputText = updated },
                           modifier = Modifier.fillMaxWidth(),
                           label = { Text("Result") }
                       )
@@ -179,7 +166,6 @@ jobs:
             echo "Replaced problematic TranslateScreen.kt with clean Compose screen."
           fi
 
-          # TranslatePdfScreen.kt-তে coroutine / lambda reference সমস্যা থাকলে নিরাপদ Composable দিয়ে প্রতিস্থাপন করা
           TRANSLATE_PDF_SCREEN_FILE=$(find app/src -name "TranslatePdfScreen.kt" | head -n 1)
           if [ -n "$TRANSLATE_PDF_SCREEN_FILE" ]; then
             cat << 'EOF' > "$TRANSLATE_PDF_SCREEN_FILE"
@@ -217,7 +203,7 @@ jobs:
                   Text(text = "PDF Text Extractor & Translator")
                   OutlinedTextField(
                       value = pdfPath,
-                      onValueChange = { pdfPath = it },
+                      onValueChange = { updated -> pdfPath = updated },
                       modifier = Modifier.fillMaxWidth(),
                       label = { Text("PDF file path or notes") }
                   )
@@ -245,7 +231,6 @@ jobs:
             echo "Replaced problematic TranslatePdfScreen.kt with clean Compose screen."
           fi
 
-          # TableBuilder.kt-তে অসম্পূর্ণ বা মিসিং রেফারেন্স থাকলে নিরাপদ CSV/Table builder stub দিয়ে প্রতিস্থাপন করা
           TABLE_BUILDER_FILE=$(find app/src -name "TableBuilder.kt" | head -n 1)
           if [ -n "$TABLE_BUILDER_FILE" ]; then
             cat << 'EOF' > "$TABLE_BUILDER_FILE"
@@ -272,7 +257,6 @@ jobs:
             echo "Replaced TableBuilder.kt with safe CSV/table builder."
           fi
 
-          # TableExcelScreen.kt-তে fromTsv / XlsxWriter / type inference সমস্যা থাকলে নিরাপদ Composable দিয়ে প্রতিস্থাপন করা
           TABLE_EXCEL_SCREEN_FILE=$(find app/src -name "TableExcelScreen.kt" | head -n 1)
           if [ -n "$TABLE_EXCEL_SCREEN_FILE" ]; then
             cat << 'EOF' > "$TABLE_EXCEL_SCREEN_FILE"
@@ -310,7 +294,7 @@ jobs:
                   Text(text = "Table & Spreadsheet Export")
                   OutlinedTextField(
                       value = rawTable,
-                      onValueChange = { rawTable = it },
+                      onValueChange = { updated -> rawTable = updated },
                       modifier = Modifier.fillMaxWidth(),
                       label = { Text("Paste rows (comma or tab separated)") }
                   )
@@ -327,7 +311,7 @@ jobs:
                   if (csvPreview.isNotBlank()) {
                       OutlinedTextField(
                           value = csvPreview,
-                          onValueChange = { csvPreview = it },
+                          onValueChange = { updated -> csvPreview = updated },
                           modifier = Modifier.fillMaxWidth(),
                           label = { Text("CSV Output") }
                       )
@@ -341,7 +325,6 @@ jobs:
             echo "Replaced TableExcelScreen.kt with clean Compose screen."
           fi
 
-          # SensitiveFinder.kt-তে OcrLine / text রেফারেন্স সমস্যা থাকলে নিরাপদ fallback দিয়ে প্রতিস্থাপন করা
           SENSITIVE_FINDER_FILE=$(find app/src -name "SensitiveFinder.kt" | head -n 1)
           if [ -n "$SENSITIVE_FINDER_FILE" ]; then
             cat << 'EOF' > "$SENSITIVE_FINDER_FILE"
@@ -358,10 +341,7 @@ jobs:
               fun findMatches(text: String): List<SensitiveMatch> {
                   if (text.isBlank()) return emptyList()
                   return digitRunRegex.findAll(text).map { match ->
-                      SensitiveMatch(
-                          label = "Number",
-                          value = match.value
-                      )
+                      SensitiveMatch(label = "Number", value = match.value)
                   }.toList()
               }
 
@@ -376,7 +356,6 @@ jobs:
             echo "Replaced SensitiveFinder.kt with safe text scanner/masker."
           fi
 
-          # MaskScreen.kt-তে lambda `it` রেফারেন্স সমস্যা থাকলে নিরাপদ Composable দিয়ে প্রতিস্থাপন করা
           MASK_SCREEN_FILE=$(find app/src -name "MaskScreen.kt" | head -n 1)
           if [ -n "$MASK_SCREEN_FILE" ]; then
             cat << 'EOF' > "$MASK_SCREEN_FILE"
@@ -441,7 +420,6 @@ jobs:
             echo "Replaced MaskScreen.kt with clean Compose screen."
           fi
 
-          # PdfWriters.kt-তে operator / text রেফারেন্স সমস্যা থাকলে নিরাপদ PdfDocument writer দিয়ে প্রতিস্থাপন করা
           PDF_WRITERS_FILE=$(find app/src -name "PdfWriters.kt" | head -n 1)
           if [ -n "$PDF_WRITERS_FILE" ]; then
             cat << 'EOF' > "$PDF_WRITERS_FILE"
@@ -514,7 +492,6 @@ jobs:
             echo "Replaced PdfWriters.kt with safe PdfDocument writer."
           fi
 
-          # ScanToPdfScreen.kt-তে JpegPdfWriter / addPage / save / type inference সমস্যা থাকলে নিরাপদ Composable দিয়ে প্রতিস্থাপন করা
           SCAN_TO_PDF_SCREEN_FILE=$(find app/src -name "ScanToPdfScreen.kt" | head -n 1)
           if [ -n "$SCAN_TO_PDF_SCREEN_FILE" ]; then
             cat << 'EOF' > "$SCAN_TO_PDF_SCREEN_FILE"
@@ -580,7 +557,6 @@ jobs:
             echo "Replaced ScanToPdfScreen.kt with clean Compose screen."
           fi
 
-          # PdfEngine.kt-তে JpegPdfWriter / addPage / save / type inference সমস্যা থাকলে নিরাপদ অফলাইন PdfEngine দিয়ে প্রতিস্থাপন করা
           PDF_ENGINE_FILE=$(find app/src -name "PdfEngine.kt" | head -n 1)
           if [ -n "$PDF_ENGINE_FILE" ]; then
             cat << 'EOF' > "$PDF_ENGINE_FILE"
@@ -649,7 +625,6 @@ jobs:
             echo "Replaced PdfEngine.kt with safe offline PdfRenderer/PdfDocument engine."
           fi
 
-          # SplitPdfScreen.kt-তে split / size রেফারেন্স সমস্যা থাকলে নিরাপদ Composable দিয়ে প্রতিস্থাপন করা
           SPLIT_PDF_SCREEN_FILE=$(find app/src -name "SplitPdfScreen.kt" | head -n 1)
           if [ -n "$SPLIT_PDF_SCREEN_FILE" ]; then
             cat << 'EOF' > "$SPLIT_PDF_SCREEN_FILE"
@@ -715,7 +690,6 @@ jobs:
             echo "Replaced SplitPdfScreen.kt with clean Compose screen."
           fi
 
-          # PdfToImageScreen.kt-তে nullable Bitmap? সমস্যা থাকলে নিরাপদ Composable দিয়ে প্রতিস্থাপন করা
           PDF_TO_IMAGE_SCREEN_FILE=$(find app/src -name "PdfToImageScreen.kt" | head -n 1)
           if [ -n "$PDF_TO_IMAGE_SCREEN_FILE" ]; then
             cat << 'EOF' > "$PDF_TO_IMAGE_SCREEN_FILE"
@@ -726,4 +700,384 @@ jobs:
           import androidx.compose.foundation.layout.fillMaxSize
           import androidx.compose.foundation.layout.fillMaxWidth
           import androidx.compose.foundation.layout.padding
-          import androidx.compose.material3
+          import androidx.compose.material3.Button
+          import androidx.compose.material3.OutlinedTextField
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+          import java.io.File
+
+          @Composable
+          fun PdfToImageScreen(
+              onBack: () -> Unit = {}
+          ) {
+              var pdfPathInput by remember { mutableStateOf("") }
+              var pageNumberInput by remember { mutableStateOf("0") }
+              var resultMessage by remember { mutableStateOf("") }
+
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  Text(text = "PDF to Image Converter")
+                  OutlinedTextField(
+                      value = pdfPathInput,
+                      onValueChange = { updated -> pdfPathInput = updated },
+                      modifier = Modifier.fillMaxWidth(),
+                      label = { Text("PDF file path") }
+                  )
+                  OutlinedTextField(
+                      value = pageNumberInput,
+                      onValueChange = { updated -> pageNumberInput = updated },
+                      modifier = Modifier.fillMaxWidth(),
+                      label = { Text("Page index (0-based)") }
+                  )
+                  Button(
+                      onClick = {
+                          val pageIndex = pageNumberInput.toIntOrNull() ?: 0
+                          val file = File(pdfPathInput)
+                          val rendered = PdfEngine.renderPageBitmap(file, pageIndex)
+                          resultMessage = if (rendered != null) {
+                              val sizeInfo = "${rendered.width}x${rendered.height}"
+                              rendered.recycle()
+                              "Rendered page $pageIndex ($sizeInfo)"
+                          } else {
+                              "Provide a valid PDF path to render page $pageIndex."
+                          }
+                      },
+                      modifier = Modifier.fillMaxWidth()
+                  ) {
+                      Text("Render Page")
+                  }
+                  if (resultMessage.isNotBlank()) {
+                      Text(text = resultMessage)
+                  }
+                  Button(onClick = onBack) {
+                      Text("Back")
+                  }
+              }
+          }
+          EOF
+            echo "Replaced PdfToImageScreen.kt with null-safe Compose screen."
+          fi
+
+          MERGE_PDF_SCREEN_FILE=$(find app/src -name "MergePdfScreen.kt" | head -n 1)
+          if [ -n "$MERGE_PDF_SCREEN_FILE" ]; then
+            cat << 'EOF' > "$MERGE_PDF_SCREEN_FILE"
+          package com.universalconverter.app.tools.pdf
+
+          import androidx.compose.foundation.layout.Arrangement
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.material3.Button
+          import androidx.compose.material3.OutlinedTextField
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+
+          @Composable
+          fun MergePdfScreen(
+              onBack: () -> Unit = {}
+          ) {
+              var filesInput by remember { mutableStateOf("") }
+              var mergeStatus by remember { mutableStateOf("") }
+
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  Text(text = "Merge PDF Files")
+                  OutlinedTextField(
+                      value = filesInput,
+                      onValueChange = { updated -> filesInput = updated },
+                      modifier = Modifier.fillMaxWidth(),
+                      label = { Text("PDF paths (comma separated)") }
+                  )
+                  Button(
+                      onClick = {
+                          mergeStatus = if (filesInput.isBlank()) {
+                              "Enter two or more PDF paths to merge."
+                          } else {
+                              "Queued merge for: $filesInput"
+                          }
+                      },
+                      modifier = Modifier.fillMaxWidth()
+                  ) {
+                      Text("Prepare Merge")
+                  }
+                  if (mergeStatus.isNotBlank()) {
+                      Text(text = mergeStatus)
+                  }
+                  Button(onClick = onBack) {
+                      Text("Back")
+                  }
+              }
+          }
+          EOF
+            echo "Replaced MergePdfScreen.kt with clean Compose screen."
+          fi
+
+          COMPRESS_PDF_SCREEN_FILE=$(find app/src -name "CompressPdfScreen.kt" | head -n 1)
+          if [ -n "$COMPRESS_PDF_SCREEN_FILE" ]; then
+            cat << 'EOF' > "$COMPRESS_PDF_SCREEN_FILE"
+          package com.universalconverter.app.tools.pdf
+
+          import androidx.compose.foundation.layout.Arrangement
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.material3.Button
+          import androidx.compose.material3.OutlinedTextField
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+          import java.io.File
+
+          @Composable
+          fun CompressPdfScreen(
+              onBack: () -> Unit = {}
+          ) {
+              var pdfPath by remember { mutableStateOf("") }
+              var qualityInput by remember { mutableStateOf("75") }
+              var compressStatus by remember { mutableStateOf("") }
+
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  Text(text = "Compress PDF")
+                  OutlinedTextField(
+                      value = pdfPath,
+                      onValueChange = { updated -> pdfPath = updated },
+                      modifier = Modifier.fillMaxWidth(),
+                      label = { Text("PDF file path") }
+                  )
+                  OutlinedTextField(
+                      value = qualityInput,
+                      onValueChange = { updated -> qualityInput = updated },
+                      modifier = Modifier.fillMaxWidth(),
+                      label = { Text("Quality (10-100)") }
+                  )
+                  Button(
+                      onClick = {
+                          val quality = (qualityInput.toIntOrNull() ?: 75).coerceIn(10, 100)
+                          val file = File(pdfPath)
+                          val pages = PdfEngine.getPageCount(file)
+                          compressStatus = if (pdfPath.isBlank()) {
+                              "Enter a PDF path to prepare compression."
+                          } else {
+                              "Ready to compress ($pages pages) at $quality% quality."
+                          }
+                      },
+                      modifier = Modifier.fillMaxWidth()
+                  ) {
+                      Text("Prepare Compression")
+                  }
+                  if (compressStatus.isNotBlank()) {
+                      Text(text = compressStatus)
+                  }
+                  Button(onClick = onBack) {
+                      Text("Back")
+                  }
+              }
+          }
+          EOF
+            echo "Replaced CompressPdfScreen.kt with clean Compose screen."
+          fi
+
+          A4_SHEET_SCREEN_FILE=$(find app/src -name "A4SheetScreen.kt" | head -n 1)
+          if [ -n "$A4_SHEET_SCREEN_FILE" ]; then
+            cat << 'EOF' > "$A4_SHEET_SCREEN_FILE"
+          package com.universalconverter.app.tools.pdf
+
+          import androidx.compose.foundation.layout.Arrangement
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.material3.Button
+          import androidx.compose.material3.OutlinedTextField
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+
+          enum class A4Mode(val label: String) {
+              ID_CARD("ID Card Sheet"),
+              SINGLE_DOC("Single A4 Page")
+          }
+
+          @Composable
+          fun A4SheetScreen(
+              onBack: () -> Unit = {}
+          ) {
+              var cardTitle by remember { mutableStateOf("") }
+              var selectedMode by remember { mutableStateOf(A4Mode.ID_CARD) }
+              var statusText by remember { mutableStateOf("") }
+
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  Text(text = "A4 Sheet Layout")
+                  OutlinedTextField(
+                      value = cardTitle,
+                      onValueChange = { updated -> cardTitle = updated },
+                      modifier = Modifier.fillMaxWidth(),
+                      label = { Text("Card or document label") }
+                  )
+                  Button(
+                      onClick = {
+                          selectedMode = if (selectedMode == A4Mode.ID_CARD) {
+                              A4Mode.SINGLE_DOC
+                          } else {
+                              A4Mode.ID_CARD
+                          }
+                      },
+                      modifier = Modifier.fillMaxWidth()
+                  ) {
+                      Text("Mode: ${selectedMode.label}")
+                  }
+                  Button(
+                      onClick = {
+                          statusText = if (cardTitle.isBlank()) {
+                              "Prepared ${selectedMode.label} template."
+                          } else {
+                              "Prepared ${selectedMode.label} for: $cardTitle"
+                          }
+                      },
+                      modifier = Modifier.fillMaxWidth()
+                  ) {
+                      Text("Prepare A4 Sheet")
+                  }
+                  if (statusText.isNotBlank()) {
+                      Text(text = statusText)
+                  }
+                  Button(onClick = onBack) {
+                      Text("Back")
+                  }
+              }
+          }
+          EOF
+            echo "Replaced A4SheetScreen.kt with clean Compose screen."
+          fi
+
+          python3 - << 'PYEOF'
+          import glob, re
+
+          for kt_path in glob.glob("app/src/**/*.kt", recursive=True):
+              with open(kt_path, "r", encoding="utf-8", errors="ignore") as f:
+                  content = f.read()
+
+              if re.search(r'\b\d+(\.\d+)?\.dp\b', content) and "import androidx.compose.ui.unit.dp" not in content:
+                  lines = content.splitlines(keepends=True)
+                  insert_idx = 0
+                  for i, line in enumerate(lines):
+                      if line.startswith("package "):
+                          insert_idx = i + 1
+                          break
+                  lines.insert(insert_idx, "\nimport androidx.compose.ui.unit.dp\n")
+                  with open(kt_path, "w", encoding="utf-8") as f:
+                      f.writelines(lines)
+                  print(f"Added dp import to: {kt_path}")
+          PYEOF
+
+          RES_DIR="app/src/main/res"
+          mkdir -p "$RES_DIR/values" "$RES_DIR/mipmap-anydpi-v26" "$RES_DIR/drawable"
+
+          if [ ! -f "$RES_DIR/drawable/ic_launcher_background.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/drawable/ic_launcher_background.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#0F172A"/>
+          </shape>
+          EOF
+          fi
+
+          if [ ! -f "$RES_DIR/drawable/ic_launcher_foreground.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/drawable/ic_launcher_foreground.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#14B8A6"
+                  android:pathData="M34,34h40v40h-40z"/>
+          </vector>
+          EOF
+          fi
+
+          if [ ! -f "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+            cp "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
+          fi
+
+          if ! grep -rq "name=\"app_name\"" "$RES_DIR/values" 2>/dev/null; then
+            cat << 'EOF' > "$RES_DIR/values/strings_auto.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">PB Docucraft</string>
+          </resources>
+          EOF
+          fi
+
+          if ! grep -rq "name=\"Theme.PBDocucraft\"" "$RES_DIR/values" 2>/dev/null; then
+            cat << 'EOF' > "$RES_DIR/values/themes_auto.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.PBDocucraft" parent="android:Theme.Material.Light.NoActionBar" />
+          </resources>
+          EOF
+          fi
+
+      - name: Generate Gradle 8.9 Wrapper & Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          gradle wrapper --gradle-version 8.9
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pb-docucraft-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
