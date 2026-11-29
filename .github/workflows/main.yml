@@ -84,8 +84,12 @@ jobs:
           import glob, os, re
 
           def find_first(name):
-              m = glob.glob(f"app/src/**/{name}", recursive=True)
-              return m[0] if m else None
+              target_lower = name.lower()
+              for root, _, files in os.walk("app/src"):
+                  for f in files:
+                      if f.lower() == target_lower:
+                          return os.path.join(root, f)
+              return None
 
           def write_kt(path, code):
               if not path:
@@ -256,6 +260,7 @@ jobs:
           """)
 
           screens = {
+              "HandwrittenScreen.kt": ("com.universalconverter.app.tools.ocr", "Handwritten Notes", "Handwritten text or note", "Save Note"),
               "OcrPdfScreen.kt": ("com.universalconverter.app.tools.ocr", "PDF OCR", "PDF path", "Extract"),
               "VoiceTypeScreen.kt": ("com.universalconverter.app.tools.voice", "Voice Notes", "Note text", "Save"),
               "TranslateScreen.kt": ("com.universalconverter.app.tools.translate", "Translate", "Input text", "Prepare"),
