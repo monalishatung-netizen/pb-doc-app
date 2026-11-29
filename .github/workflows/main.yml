@@ -37,8 +37,7 @@ jobs:
 
           cd "$PROJECT_DIR"
 
-          if [ ! -f "settings.gradle.kts" ] && [ ! -f "settings.gradle" ]; then
-            cat << 'EOF' > settings.gradle.kts
+          cat << 'EOF' > settings.gradle.kts
           pluginManagement {
               repositories {
                   google()
@@ -57,9 +56,10 @@ jobs:
           rootProject.name = "PBDocucraft"
           include(":app")
           EOF
-          fi
 
-          if [ ! -f "build.gradle.kts" ] && [ ! -f "build.gradle" ]; then
+          if [ -f "build.gradle.kts" ]; then
+            sed -i 's/version "2\.0\.20"/version "2.0.21"/g; s/version '\''2\.0\.20'\''/version '\''2.0.21'\''/g' build.gradle.kts
+          elif [ ! -f "build.gradle" ]; then
             cat << 'EOF' > build.gradle.kts
           plugins {
               id("com.android.application") version "8.7.3" apply false
