@@ -83,23 +83,23 @@ jobs:
           python3 - << 'PYEOF'
           import glob, os, re
 
-          def find_first(filename):
-              matches = glob.glob(f"app/src/**/{filename}", recursive=True)
-              return matches[0] if matches else None
+          def find_first(name):
+              m = glob.glob(f"app/src/**/{name}", recursive=True)
+              return m[0] if m else None
 
-          def write_file(path, text):
+          def write_kt(path, code):
               if not path:
                   return
               os.makedirs(os.path.dirname(path), exist_ok=True)
               with open(path, "w", encoding="utf-8") as f:
-                  f.write(text.strip() + "\n")
-              print(f"Repaired: {path}")
+                  f.write(code.strip() + "\n")
+              print("Fixed:", path)
 
           ocr_engine = find_first("OcrEngine.kt")
           if ocr_engine:
               with open(ocr_engine, "r", encoding="utf-8", errors="ignore") as f:
                   if "TessBaseAPI" in f.read():
-                      write_file(ocr_engine, """
+                      write_kt(ocr_engine, """
           package com.universalconverter.app.tools.ocr
 
           import android.graphics.Bitmap
@@ -114,9 +114,7 @@ jobs:
           }
           """)
 
-          paddle_ocr = find_first("PaddleOcr.kt")
-          if paddle_ocr:
-              write_file(paddle_ocr, """
+          write_kt(find_first("PaddleOcr.kt"), """
           package com.universalconverter.app.tools.ocr
 
           import android.graphics.Bitmap
@@ -131,9 +129,7 @@ jobs:
           }
           """)
 
-          ocr_runner = find_first("OcrRunner.kt")
-          if ocr_runner:
-              write_file(ocr_runner, """
+          write_kt(find_first("OcrRunner.kt"), """
           package com.universalconverter.app.tools.ocr
 
           import android.graphics.Bitmap
@@ -145,193 +141,126 @@ jobs:
           }
           """)
 
-          table_builder = find_first("TableBuilder.kt")
-          if table_builder:
-              write_file(table_builder, """
+          write_kt(find_first("TableBuilder.kt"), """
           package com.universalconverter.app.tools.table
 
           object TableBuilder {
-              fun buildCsv(rows: List<List<String>>): String {
-                  return rows.joinToString(separator = "\\n") { row ->
-                      row.joinToString(separator = ",") { cell ->
-                          val escaped = cell.replace("\\"", "\\"\\"")
-                          "\\"$escaped\\""
-                      }
-                  }
-              }
+              fun buildCsv(rows: List<List<String>>): String =
+                  rows.joinToString("\\n") { r -> r.joinToString(",") { c -> "\\"" + c.replace("\\"", "\\"\\"") + "\\"" } }
 
-              fun parseDelimitedText(raw: String, delimiter: Char = ','): List<List<String>> {
-                  if (raw.isBlank()) return emptyList()
-                  return raw.lines().filter { it.isNotBlank() }.map { line -> line.split(delimiter).map { it.trim() } }
-              }
+              fun parseDelimitedText(raw: String, delimiter: Char = ','): List<List<String>> =
+                  if (raw.isBlank()) emptyList() else raw.lines().filter { it.isNotBlank() }.map { it.split(delimiter).map { s -> s.trim() } }
           }
           """)
 
-          sensitive_finder = find_first("SensitiveFinder.kt")
-          if sensitive_finder:
-              write_file(sensitive_finder, """
+          write_kt(find_first("SensitiveFinder.kt"), """
           package com.universalconverter.app.tools.privacy
 
           data class SensitiveMatch(val label: String, val value: String)
 
           object SensitiveFinder {
               private val digitRunRegex = Regex("\\\\b\\\\d{4,}\\\\b")
-
-              fun findMatches(text: String): List<SensitiveMatch> {
-                  if (text.isBlank()) return emptyList()
-                  return digitRunRegex.findAll(text).map { SensitiveMatch("Number", it.value) }.toList()
-              }
-
-              fun maskText(text: String): String {
-                  if (text.isBlank()) return text
-                  return digitRunRegex.replace(text) { "*".repeat(it.value.length) }
-              }
+              fun findMatches(text: String): List<SensitiveMatch> =
+                  if (text.isBlank()) emptyList() else digitRunRegex.findAll(text).map { SensitiveMatch("Number", it.value) }.toList()
+              fun maskText(text: String): String =
+                  if (text.isBlank()) text else digitRunRegex.replace(text) { "*".repeat(it.value.length) }
           }
           """)
 
-          pdf_writers = find_first("PdfWriters.kt")
-          if pdf_writers:
-              write_file(pdf_writers, """
+          write_kt(find_first("PdfWriters.kt"), """
           package com.universalconverter.app.tools.pdf
 
-          import android.graphics.Bitmap
-          import android.graphics.Canvas
-          import android.graphics.Color
-          import android.graphics.Paint
+          import android.graphics.*
           import android.graphics.pdf.PdfDocument
-          import java.io.File
-          import java.io.FileOutputStream
+          import java.io.*
 
           object PdfWriters {
-              fun writeTextToPdf(text: String, outputFile: File, pageWidth: Int = 595, pageHeight: Int = 842): Boolean {
-                  return try {
-                      val document = PdfDocument()
-                      val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
-                      val page = document.startPage(pageInfo)
-                      val canvas: Canvas = page.canvas
-                      val paint = Paint().apply {
-                          color = Color.BLACK
-                          textSize = 14f
-                          isAntiAlias = true
-                      }
-                      val margin = 36f
-                      var y = margin + paint.textSize
-                      val maxY = pageHeight - margin
-                      text.lines().forEach { line ->
-                          if (y <= maxY) {
-                              canvas.drawText(line, margin, y, paint)
-                              y += paint.textSize * 1.4f
-                          }
-                      }
-                      document.finishPage(page)
-                      FileOutputStream(outputFile).use { out -> document.writeTo(out) }
-                      document.close()
-                      true
-                  } catch (_: Exception) {
-                      false
+              fun writeTextToPdf(text: String, outputFile: File, pageWidth: Int = 595, pageHeight: Int = 842): Boolean = try {
+                  val doc = PdfDocument()
+                  val page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create())
+                  val paint = Paint().apply { color = Color.BLACK; textSize = 14f; isAntiAlias = true }
+                  var y = 36f + paint.textSize
+                  text.lines().forEach { line ->
+                      if (y <= pageHeight - 36f) { page.canvas.drawText(line, 36f, y, paint); y += paint.textSize * 1.4f }
                   }
-              }
+                  doc.finishPage(page)
+                  FileOutputStream(outputFile).use { doc.writeTo(it) }
+                  doc.close()
+                  true
+              } catch (_: Exception) { false }
 
-              fun writeBitmapToPdf(bitmap: Bitmap, outputFile: File): Boolean {
-                  return try {
-                      val document = PdfDocument()
-                      val width = bitmap.width.coerceAtLeast(1)
-                      val height = bitmap.height.coerceAtLeast(1)
-                      val pageInfo = PdfDocument.PageInfo.Builder(width, height, 1).create()
-                      val page = document.startPage(pageInfo)
-                      page.canvas.drawBitmap(bitmap, 0f, 0f, null)
-                      document.finishPage(page)
-                      FileOutputStream(outputFile).use { out -> document.writeTo(out) }
-                      document.close()
-                      true
-                  } catch (_: Exception) {
-                      false
-                  }
-              }
+              fun writeBitmapToPdf(bitmap: Bitmap, outputFile: File): Boolean = try {
+                  val doc = PdfDocument()
+                  val page = doc.startPage(PdfDocument.PageInfo.Builder(bitmap.width.coerceAtLeast(1), bitmap.height.coerceAtLeast(1), 1).create())
+                  page.canvas.drawBitmap(bitmap, 0f, 0f, null)
+                  doc.finishPage(page)
+                  FileOutputStream(outputFile).use { doc.writeTo(it) }
+                  doc.close()
+                  true
+              } catch (_: Exception) { false }
           }
           """)
 
-          pdf_engine = find_first("PdfEngine.kt")
-          if pdf_engine:
-              write_file(pdf_engine, """
+          write_kt(find_first("PdfEngine.kt"), """
           package com.universalconverter.app.tools.pdf
 
           import android.graphics.Bitmap
+          import android.graphics.pdf.PdfDocument
           import android.graphics.pdf.PdfRenderer
           import android.os.ParcelFileDescriptor
           import java.io.File
 
           object PdfEngine {
-              fun getPageCount(pdfFile: File): Int {
-                  if (!pdfFile.exists()) return 0
-                  return try {
-                      ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                          PdfRenderer(pfd).use { renderer -> renderer.pageCount }
-                      }
-                  } catch (_: Exception) {
-                      0
+              fun getPageCount(pdfFile: File): Int = if (!pdfFile.exists()) 0 else try {
+                  ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                      PdfRenderer(pfd).use { it.pageCount }
                   }
-              }
+              } catch (_: Exception) { 0 }
 
-              fun renderPageBitmap(pdfFile: File, pageIndex: Int = 0): Bitmap? {
-                  if (!pdfFile.exists() || pageIndex < 0) return null
-                  return try {
+              fun renderPageBitmap(pdfFile: File, pageIndex: Int = 0): Bitmap? =
+                  if (!pdfFile.exists() || pageIndex < 0) null else try {
                       ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                          PdfRenderer(pfd).use { renderer ->
-                              if (pageIndex >= renderer.pageCount) return null
-                              renderer.openPage(pageIndex).use { page ->
-                                  val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                                  page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                  bitmap
+                          PdfRenderer(pfd).use { r ->
+                              if (pageIndex >= r.pageCount) null else r.openPage(pageIndex).use { page ->
+                                  val bmp = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                                  page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                  bmp
                               }
                           }
                       }
-                  } catch (_: Exception) {
-                      null
-                  }
-              }
+                  } catch (_: Exception) { null }
 
-              fun imagesToPdf(bitmaps: List<Bitmap>, outputFile: File): Boolean {
-                  if (bitmaps.isEmpty()) return false
-                  return try {
-                      val document = android.graphics.pdf.PdfDocument()
-                      bitmaps.forEachIndexed { index, bmp ->
-                          val w = bmp.width.coerceAtLeast(1)
-                          val h = bmp.height.coerceAtLeast(1)
-                          val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, index + 1).create()
-                          val page = document.startPage(pageInfo)
+              fun imagesToPdf(bitmaps: List<Bitmap>, outputFile: File): Boolean =
+                  if (bitmaps.isEmpty()) false else try {
+                      val doc = PdfDocument()
+                      bitmaps.forEachIndexed { idx, bmp ->
+                          val page = doc.startPage(PdfDocument.PageInfo.Builder(bmp.width.coerceAtLeast(1), bmp.height.coerceAtLeast(1), idx + 1).create())
                           page.canvas.drawBitmap(bmp, 0f, 0f, null)
-                          document.finishPage(page)
+                          doc.finishPage(page)
                       }
-                      outputFile.outputStream().use { out -> document.writeTo(out) }
-                      document.close()
+                      outputFile.outputStream().use { doc.writeTo(it) }
+                      doc.close()
                       true
-                  } catch (_: Exception) {
-                      false
-                  }
-              }
+                  } catch (_: Exception) { false }
           }
           """)
 
           screens = {
-              "OcrPdfScreen.kt": ("com.universalconverter.app.tools.ocr", "PDF OCR Extractor", "PDF file path", "Extract OCR"),
-              "VoiceTypeScreen.kt": ("com.universalconverter.app.tools.voice", "Voice Typing Notes", "Note input", "Save Note"),
-              "TranslateScreen.kt": ("com.universalconverter.app.tools.translate", "Text Translator", "Enter text", "Prepare Text"),
-              "TranslatePdfScreen.kt": ("com.universalconverter.app.tools.translate", "PDF Translator", "PDF path or text", "Process PDF"),
-              "TableExcelScreen.kt": ("com.universalconverter.app.tools.table", "Table & CSV Tool", "Paste table rows", "Generate CSV"),
-              "MaskScreen.kt": ("com.universalconverter.app.tools.privacy", "Sensitive Info Masker", "Enter text", "Mask Data"),
-              "ScanToPdfScreen.kt": ("com.universalconverter.app.tools.scan", "Scan to PDF", "Document title", "Prepare Scan PDF"),
-              "SplitPdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Split PDF", "Page range (e.g. 1-2)", "Prepare Split"),
-              "MergePdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Merge PDF", "PDF paths", "Prepare Merge"),
-              "CompressPdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Compress PDF", "PDF path & quality", "Prepare Compress"),
-              "A4SheetScreen.kt": ("com.universalconverter.app.tools.pdf", "A4 Sheet Layout", "Card or page label", "Prepare A4 Sheet"),
+              "OcrPdfScreen.kt": ("com.universalconverter.app.tools.ocr", "PDF OCR", "PDF path", "Extract"),
+              "VoiceTypeScreen.kt": ("com.universalconverter.app.tools.voice", "Voice Notes", "Note text", "Save"),
+              "TranslateScreen.kt": ("com.universalconverter.app.tools.translate", "Translate", "Input text", "Prepare"),
+              "TranslatePdfScreen.kt": ("com.universalconverter.app.tools.translate", "PDF Translate", "PDF path", "Process"),
+              "TableExcelScreen.kt": ("com.universalconverter.app.tools.table", "Table & CSV", "Rows input", "Build CSV"),
+              "MaskScreen.kt": ("com.universalconverter.app.tools.privacy", "Mask Data", "Source text", "Mask"),
+              "ScanToPdfScreen.kt": ("com.universalconverter.app.tools.scan", "Scan to PDF", "Doc title", "Prepare PDF"),
+              "SplitPdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Split PDF", "Range (1-2)", "Split"),
+              "MergePdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Merge PDF", "PDF paths", "Merge"),
+              "CompressPdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Compress PDF", "PDF path", "Compress"),
+              "A4SheetScreen.kt": ("com.universalconverter.app.tools.pdf", "A4 Sheet", "Label", "Prepare A4"),
           }
 
-          for fname, (pkg, title, label, btn) in screens.items():
-              target = find_first(fname)
-              if target:
-                  fn_name = fname[:-3]
-                  write_file(target, f"""
+          for fn, (pkg, title, lbl, btn) in screens.items():
+              write_kt(find_first(fn), f"""
           package {pkg}
 
           import androidx.compose.foundation.layout.*
@@ -341,36 +270,20 @@ jobs:
           import androidx.compose.ui.unit.dp
 
           @Composable
-          fun {fn_name}(onBack: () -> Unit = {{}}) {{
-              var inputVal by remember {{ mutableStateOf("") }}
-              var statusText by remember {{ mutableStateOf("") }}
-
-              Column(
-                  modifier = Modifier.fillMaxSize().padding(16.dp),
-                  verticalArrangement = Arrangement.spacedBy(12.dp)
-              ) {{
+          fun {fn[:-3]}(onBack: () -> Unit = {{}}) {{
+              var valText by remember {{ mutableStateOf("") }}
+              var info by remember {{ mutableStateOf("") }}
+              Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {{
                   Text("{title}")
-                  OutlinedTextField(
-                      value = inputVal,
-                      onValueChange = {{ updated -> inputVal = updated }},
-                      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                      label = {{ Text("{label}") }}
-                  )
-                  Button(
-                      onClick = {{
-                          statusText = if (inputVal.isBlank()) "Enter input first." else "Ready: $inputVal"
-                      }},
-                      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                  ) {{ Text("{btn}") }}
-                  if (statusText.isNotBlank()) Text(statusText)
-                  Button(onClick = onBack) {{ Text("Back") }}
+                  OutlinedTextField(valText, {{ valText = it }}, Modifier.fillMaxWidth(), label = {{ Text("{lbl}") }})
+                  Button({{ info = if (valText.isBlank()) "Enter value." else "Ready: $valText" }}, Modifier.fillMaxWidth()) {{ Text("{btn}") }}
+                  if (info.isNotBlank()) Text(info)
+                  Button(onBack) {{ Text("Back") }}
               }}
           }}
           """)
 
-          pdf_to_img = find_first("PdfToImageScreen.kt")
-          if pdf_to_img:
-              write_file(pdf_to_img, """
+          write_kt(find_first("PdfToImageScreen.kt"), """
           package com.universalconverter.app.tools.pdf
 
           import androidx.compose.foundation.layout.*
@@ -382,58 +295,105 @@ jobs:
 
           @Composable
           fun PdfToImageScreen(onBack: () -> Unit = {}) {
-              var pdfPathInput by remember { mutableStateOf("") }
-              var pageNumberInput by remember { mutableStateOf("0") }
-              var resultMessage by remember { mutableStateOf("") }
-
-              Column(
-                  modifier = Modifier.fillMaxSize().padding(16.dp),
-                  verticalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                  Text("PDF to Image Converter")
-                  OutlinedTextField(
-                      value = pdfPathInput,
-                      onValueChange = { updated -> pdfPathInput = updated },
-                      modifier = Modifier.fillMaxWidth(),
-                      label = { Text("PDF file path") }
-                  )
-                  OutlinedTextField(
-                      value = pageNumberInput,
-                      onValueChange = { updated -> pageNumberInput = updated },
-                      modifier = Modifier.fillMaxWidth(),
-                      label = { Text("Page index (0-based)") }
-                  )
-                  Button(
-                      onClick = {
-                          val pageIndex = pageNumberInput.toIntOrNull() ?: 0
-                          val rendered = PdfEngine.renderPageBitmap(File(pdfPathInput), pageIndex)
-                          resultMessage = if (rendered != null) {
-                              val sizeInfo = "${rendered.width}x${rendered.height}"
-                              rendered.recycle()
-                              "Rendered page $pageIndex ($sizeInfo)"
-                          } else {
-                              "Provide a valid PDF path to render page $pageIndex."
-                          }
-                      },
-                      modifier = Modifier.fillMaxWidth()
-                  ) { Text("Render Page") }
-                  if (resultMessage.isNotBlank()) Text(resultMessage)
-                  Button(onClick = onBack) { Text("Back") }
+              var path by remember { mutableStateOf("") }
+              var pageStr by remember { mutableStateOf("0") }
+              var status by remember { mutableStateOf("") }
+              Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  Text("PDF to Image")
+                  OutlinedTextField(path, { path = it }, Modifier.fillMaxWidth(), label = { Text("PDF path") })
+                  OutlinedTextField(pageStr, { pageStr = it }, Modifier.fillMaxWidth(), label = { Text("Page index") })
+                  Button({
+                      val idx = pageStr.toIntOrNull() ?: 0
+                      val bmp = PdfEngine.renderPageBitmap(File(path), idx)
+                      status = if (bmp != null) {
+                          val dim = "${bmp.width}x${bmp.height}"
+                          bmp.recycle()
+                          "Rendered page $idx ($dim)"
+                      } else "Invalid PDF or page $idx"
+                  }, Modifier.fillMaxWidth()) { Text("Render") }
+                  if (status.isNotBlank()) Text(status)
+                  Button(onBack) { Text("Back") }
               }
           }
           """)
 
           for kt_path in glob.glob("app/src/**/*.kt", recursive=True):
               with open(kt_path, "r", encoding="utf-8", errors="ignore") as f:
-                  content = f.read()
-              if re.search(r'\\b\\d+(\\.\\d+)?\\.dp\\b', content) and "import androidx.compose.ui.unit.dp" not in content:
-                  lines = content.splitlines(keepends=True)
-                  insert_idx = 0
-                  for i, line in enumerate(lines):
-                      if line.startswith("package "):
-                          insert_idx = i + 1
-                          break
-                  lines.insert(insert_idx, "\\nimport androidx.compose.ui.unit.dp\\n")
+                  src = f.read()
+              if re.search(r'\\b\\d+(\\.\\d+)?\\.dp\\b', src) and "import androidx.compose.ui.unit.dp" not in src:
+                  lines = src.splitlines(keepends=True)
+                  idx = next((i + 1 for i, l in enumerate(lines) if l.startswith("package ")), 0)
+                  lines.insert(idx, "\nimport androidx.compose.ui.unit.dp\n")
                   with open(kt_path, "w", encoding="utf-8") as f:
                       f.writelines(lines)
-                  print(f"Added dp
+          PYEOF
+
+          RES_DIR="app/src/main/res"
+          mkdir -p "$RES_DIR/values" "$RES_DIR/mipmap-anydpi-v26" "$RES_DIR/drawable"
+
+          if [ ! -f "$RES_DIR/drawable/ic_launcher_background.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/drawable/ic_launcher_background.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#0F172A"/>
+          </shape>
+          EOF
+          fi
+
+          if [ ! -f "$RES_DIR/drawable/ic_launcher_foreground.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/drawable/ic_launcher_foreground.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#14B8A6"
+                  android:pathData="M34,34h40v40h-40z"/>
+          </vector>
+          EOF
+          fi
+
+          if [ ! -f "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+            cp "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
+          fi
+
+          if ! grep -rq "name=\"app_name\"" "$RES_DIR/values" 2>/dev/null; then
+            cat << 'EOF' > "$RES_DIR/values/strings_auto.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">PB Docucraft</string>
+          </resources>
+          EOF
+          fi
+
+          if ! grep -rq "name=\"Theme.PBDocucraft\"" "$RES_DIR/values" 2>/dev/null; then
+            cat << 'EOF' > "$RES_DIR/values/themes_auto.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.PBDocucraft" parent="android:Theme.Material.Light.NoActionBar" />
+          </resources>
+          EOF
+          fi
+
+      - name: Generate Gradle 8.9 Wrapper & Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          gradle wrapper --gradle-version 8.9
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pb-docucraft-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
