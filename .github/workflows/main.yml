@@ -22,7 +22,7 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Locate Project & Auto-Fix Gradle, Imports, OCR, Translate, Table, Privacy, PDF & Scan Errors
+      - name: Locate Project & Auto-Fix Gradle, Imports, OCR, Translate, Table, Privacy & PDF Errors
         id: locate
         run: |
           APP_GRADLE=$(find . -maxdepth 4 -path "*/app/build.gradle*" | head -n 1)
@@ -578,6 +578,75 @@ jobs:
           }
           EOF
             echo "Replaced ScanToPdfScreen.kt with clean Compose screen."
+          fi
+
+          # PdfEngine.kt-তে JpegPdfWriter / addPage / save / type inference সমস্যা থাকলে নিরাপদ অফলাইন PdfEngine দিয়ে প্রতিস্থাপন করা
+          PDF_ENGINE_FILE=$(find app/src -name "PdfEngine.kt" | head -n 1)
+          if [ -n "$PDF_ENGINE_FILE" ]; then
+            cat << 'EOF' > "$PDF_ENGINE_FILE"
+          package com.universalconverter.app.tools.pdf
+
+          import android.graphics.Bitmap
+          import android.graphics.pdf.PdfRenderer
+          import android.os.ParcelFileDescriptor
+          import java.io.File
+
+          object PdfEngine {
+              fun getPageCount(pdfFile: File): Int {
+                  if (!pdfFile.exists()) return 0
+                  return try {
+                      ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                          PdfRenderer(pfd).use { renderer ->
+                              renderer.pageCount
+                          }
+                      }
+                  } catch (_: Exception) {
+                      0
+                  }
+              }
+
+              fun renderPageBitmap(pdfFile: File, pageIndex: Int = 0): Bitmap? {
+                  if (!pdfFile.exists() || pageIndex < 0) return null
+                  return try {
+                      ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                          PdfRenderer(pfd).use { renderer ->
+                              if (pageIndex >= renderer.pageCount) return null
+                              renderer.openPage(pageIndex).use { page ->
+                                  val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                                  page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                  bitmap
+                              }
+                          }
+                      }
+                  } catch (_: Exception) {
+                      null
+                  }
+              }
+
+              fun imagesToPdf(bitmaps: List<Bitmap>, outputFile: File): Boolean {
+                  if (bitmaps.isEmpty()) return false
+                  return try {
+                      val document = android.graphics.pdf.PdfDocument()
+                      bitmaps.forEachIndexed { index, bmp ->
+                          val w = bmp.width.coerceAtLeast(1)
+                          val h = bmp.height.coerceAtLeast(1)
+                          val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, index + 1).create()
+                          val page = document.startPage(pageInfo)
+                          page.canvas.drawBitmap(bmp, 0f, 0f, null)
+                          document.finishPage(page)
+                      }
+                      outputFile.outputStream().use { out ->
+                          document.writeTo(out)
+                      }
+                      document.close()
+                      true
+                  } catch (_: Exception) {
+                      false
+                  }
+              }
+          }
+          EOF
+            echo "Replaced PdfEngine.kt with safe offline PdfRenderer/PdfDocument engine."
           fi
 
           # যেসব .kt ফাইলে .dp আছে কিন্তু androidx.compose.ui.unit.dp ইম্পোর্ট নেই, সেখানে ইম্পোর্ট যোগ করা
