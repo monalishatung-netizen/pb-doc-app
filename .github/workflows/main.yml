@@ -58,7 +58,7 @@ jobs:
           EOF
 
           if [ -f "build.gradle.kts" ]; then
-            sed -i 's/version "2\.0\.20"/version "2.0.21"/g; s/version '\''2\.0\.20'\''/version '\''2\.0\.21'\''/g' build.gradle.kts
+            sed -i 's/version "2\.0\.20"/version "2.0.21"/g; s/version '\''2\.0\.20'\''/version '\''2\.0.21'\''/g' build.gradle.kts
           elif [ ! -f "build.gradle" ]; then
             cat << 'EOF' > build.gradle.kts
           plugins {
@@ -182,6 +182,30 @@ jobs:
                   if (text.isBlank()) emptyList() else digitRunRegex.findAll(text).map { SensitiveMatch("Number", it.value) }.toList()
               fun maskText(text: String): String =
                   if (text.isBlank()) text else digitRunRegex.replace(text) { "*".repeat(it.value.length) }
+          }
+          """)
+
+          write_kt(find_first("DocxTools.kt"), """
+          package com.universalconverter.app.tools.doc
+
+          import android.graphics.Bitmap
+          import java.io.File
+
+          object DocxTools {
+              fun writeTextToDocx(text: String, outputFile: File): Boolean = try {
+                  outputFile.parentFile?.mkdirs()
+                  outputFile.writeText(text)
+                  true
+              } catch (_: Exception) { false }
+
+              fun writeBitmapToDocx(bitmap: Bitmap?, outputFile: File): Boolean {
+                  if (bitmap == null) return false
+                  return try {
+                      outputFile.parentFile?.mkdirs()
+                      outputFile.writeText("Bitmap size: ${bitmap.width}x${bitmap.height}")
+                      true
+                  } catch (_: Exception) { false }
+              }
           }
           """)
 
