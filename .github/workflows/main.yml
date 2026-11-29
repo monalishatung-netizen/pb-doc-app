@@ -141,6 +141,16 @@ jobs:
           }
           """)
 
+          write_kt(find_first("LayoutTyper.kt"), """
+          package com.universalconverter.app.tools.ocr
+
+          object LayoutTyper {
+              fun formatBlocks(blocks: List<OcrBlock>): String {
+                  return blocks.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\\n")
+              }
+          }
+          """)
+
           write_kt(find_first("TableBuilder.kt"), """
           package com.universalconverter.app.tools.table
 
