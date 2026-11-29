@@ -260,6 +260,8 @@ jobs:
           """)
 
           screens = {
+              "IdPhotoScreen.kt": ("com.universalconverter.app.tools.idphoto", "ID Photo Sheet", "Photo label or count", "Prepare Sheet"),
+              "BgEraseScreen.kt": ("com.universalconverter.app.tools.image", "Background Eraser", "Image path or note", "Prepare Erase"),
               "HandwrittenScreen.kt": ("com.universalconverter.app.tools.ocr", "Handwritten Notes", "Handwritten text or note", "Save Note"),
               "OcrPdfScreen.kt": ("com.universalconverter.app.tools.ocr", "PDF OCR", "PDF path", "Extract"),
               "VoiceTypeScreen.kt": ("com.universalconverter.app.tools.voice", "Voice Notes", "Note text", "Save"),
@@ -335,7 +337,7 @@ jobs:
           for kt_path in glob.glob("app/src/**/*.kt", recursive=True):
               with open(kt_path, "r", encoding="utf-8", errors="ignore") as f:
                   src = f.read()
-              if re.search(r'\\b\\d+(\\.\\d+)?\\.dp\\b', src) and "import androidx.compose.ui.unit.dp" not in src:
+              if re.search(r'(?<![A-Za-z0-9_])\d+(\.\d+)?\.dp\b', src) and "import androidx.compose.ui.unit.dp" not in src:
                   lines = src.splitlines(keepends=True)
                   idx = next((i + 1 for i, l in enumerate(lines) if l.startswith("package ")), 0)
                   lines.insert(idx, "\nimport androidx.compose.ui.unit.dp\n")
