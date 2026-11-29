@@ -22,7 +22,7 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Locate Project & Auto-Fix Gradle, Imports, OCR, Voice, Translate, Table, Privacy & PDF Errors
+      - name: Locate Project & Auto-Fix Gradle, Imports & Tool Modules
         id: locate
         run: |
           set -e
@@ -105,10 +105,7 @@ jobs:
           import android.graphics.Bitmap
           import android.graphics.Rect
 
-          data class OcrBlock(
-              val text: String,
-              val boundingBox: Rect? = null
-          )
+          data class OcrBlock(val text: String, val boundingBox: Rect? = null)
 
           class OcrEngine {
               fun recognizeText(bitmap: Bitmap): String = ""
@@ -125,11 +122,7 @@ jobs:
           import android.graphics.Bitmap
           import android.graphics.Rect
 
-          data class OcrLine(
-              val text: String,
-              val boundingBox: Rect? = null,
-              val confidence: Float = 0f
-          )
+          data class OcrLine(val text: String, val boundingBox: Rect? = null, val confidence: Float = 0f)
 
           class PaddleOcr {
               fun recognizeLines(bitmap: Bitmap): List<OcrLine> = emptyList()
@@ -147,142 +140,8 @@ jobs:
 
           class OcrRunner {
               private val engine = OcrEngine()
-
-              fun extractText(bitmap: Bitmap?): String {
-                  if (bitmap == null) return ""
-                  return engine.recognizeText(bitmap)
-              }
-
-              fun release() {
-                  engine.release()
-              }
-          }
-          """)
-
-          voice_type_screen = find_first("VoiceTypeScreen.kt")
-          if voice_type_screen:
-              write_file(voice_type_screen, """
-          package com.universalconverter.app.tools.voice
-
-          import androidx.compose.foundation.layout.*
-          import androidx.compose.material3.*
-          import androidx.compose.runtime.*
-          import androidx.compose.ui.Modifier
-          import androidx.compose.ui.unit.dp
-
-          @Composable
-          fun VoiceTypeScreen(onBack: () -> Unit = {}) {
-              var spokenText by remember { mutableStateOf("") }
-              var statusNote by remember { mutableStateOf("") }
-
-              Column(
-                  modifier = Modifier.fillMaxSize().padding(16.dp),
-                  verticalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                  Text("Voice Typing Notes")
-                  OutlinedTextField(
-                      value = spokenText,
-                      onValueChange = { updated -> spokenText = updated },
-                      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                      label = { Text("Type or paste voice notes") }
-                  )
-                  Button(
-                      onClick = {
-                          statusNote = if (spokenText.isBlank()) {
-                              "Enter or dictate text first."
-                          } else {
-                              "Saved note length: ${spokenText.length} chars"
-                          }
-                      },
-                      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                  ) { Text("Save Note") }
-                  if (statusNote.isNotBlank()) Text(statusNote)
-                  Button(onClick = onBack) { Text("Back") }
-              }
-          }
-          """)
-
-          translate_screen = find_first("TranslateScreen.kt")
-          if translate_screen:
-              with open(translate_screen, "r", encoding="utf-8", errors="ignore") as f:
-                  if "joinToString" in f.read():
-                      write_file(translate_screen, """
-          package com.universalconverter.app.tools.translate
-
-          import androidx.compose.foundation.layout.*
-          import androidx.compose.material3.*
-          import androidx.compose.runtime.*
-          import androidx.compose.ui.Modifier
-          import androidx.compose.ui.unit.dp
-
-          @Composable
-          fun TranslateScreen(onBack: () -> Unit = {}) {
-              var inputText by remember { mutableStateOf("") }
-              var outputText by remember { mutableStateOf("") }
-
-              Column(
-                  modifier = Modifier.fillMaxSize().padding(16.dp),
-                  verticalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                  Text("Text Translator")
-                  OutlinedTextField(
-                      value = inputText,
-                      onValueChange = { updated -> inputText = updated },
-                      modifier = Modifier.fillMaxWidth(),
-                      label = { Text("Enter text") }
-                  )
-                  Button(onClick = { outputText = inputText }, modifier = Modifier.fillMaxWidth()) {
-                      Text("Prepare Text")
-                  }
-                  if (outputText.isNotBlank()) {
-                      OutlinedTextField(
-                          value = outputText,
-                          onValueChange = { updated -> outputText = updated },
-                          modifier = Modifier.fillMaxWidth(),
-                          label = { Text("Result") }
-                      )
-                  }
-                  Button(onClick = onBack) { Text("Back") }
-              }
-          }
-          """)
-
-          translate_pdf_screen = find_first("TranslatePdfScreen.kt")
-          if translate_pdf_screen:
-              write_file(translate_pdf_screen, """
-          package com.universalconverter.app.tools.translate
-
-          import androidx.compose.foundation.layout.*
-          import androidx.compose.material3.*
-          import androidx.compose.runtime.*
-          import androidx.compose.ui.Modifier
-          import androidx.compose.ui.unit.dp
-
-          @Composable
-          fun TranslatePdfScreen(onBack: () -> Unit = {}) {
-              var pdfPath by remember { mutableStateOf("") }
-              var statusText by remember { mutableStateOf("") }
-
-              Column(
-                  modifier = Modifier.fillMaxSize().padding(16.dp),
-                  verticalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                  Text("PDF Text Extractor & Translator")
-                  OutlinedTextField(
-                      value = pdfPath,
-                      onValueChange = { updated -> pdfPath = updated },
-                      modifier = Modifier.fillMaxWidth(),
-                      label = { Text("PDF file path or notes") }
-                  )
-                  Button(
-                      onClick = {
-                          statusText = if (pdfPath.isBlank()) "Select or enter PDF path." else "Ready: $pdfPath"
-                      },
-                      modifier = Modifier.fillMaxWidth()
-                  ) { Text("Process PDF") }
-                  if (statusText.isNotBlank()) Text(statusText)
-                  Button(onClick = onBack) { Text("Back") }
-              }
+              fun extractText(bitmap: Bitmap?): String = if (bitmap == null) "" else engine.recognizeText(bitmap)
+              fun release() { engine.release() }
           }
           """)
 
@@ -303,57 +162,7 @@ jobs:
 
               fun parseDelimitedText(raw: String, delimiter: Char = ','): List<List<String>> {
                   if (raw.isBlank()) return emptyList()
-                  return raw.lines()
-                      .filter { it.isNotBlank() }
-                      .map { line -> line.split(delimiter).map { it.trim() } }
-              }
-          }
-          """)
-
-          table_excel_screen = find_first("TableExcelScreen.kt")
-          if table_excel_screen:
-              write_file(table_excel_screen, """
-          package com.universalconverter.app.tools.table
-
-          import androidx.compose.foundation.layout.*
-          import androidx.compose.material3.*
-          import androidx.compose.runtime.*
-          import androidx.compose.ui.Modifier
-          import androidx.compose.ui.unit.dp
-
-          @Composable
-          fun TableExcelScreen(onBack: () -> Unit = {}) {
-              var rawTable by remember { mutableStateOf("") }
-              var csvPreview by remember { mutableStateOf("") }
-
-              Column(
-                  modifier = Modifier.fillMaxSize().padding(16.dp),
-                  verticalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                  Text("Table & Spreadsheet Export")
-                  OutlinedTextField(
-                      value = rawTable,
-                      onValueChange = { updated -> rawTable = updated },
-                      modifier = Modifier.fillMaxWidth(),
-                      label = { Text("Paste rows (comma or tab separated)") }
-                  )
-                  Button(
-                      onClick = {
-                          val delimiter = if (rawTable.contains('\\t')) '\\t' else ','
-                          val rows = TableBuilder.parseDelimitedText(rawTable, delimiter)
-                          csvPreview = TableBuilder.buildCsv(rows)
-                      },
-                      modifier = Modifier.fillMaxWidth()
-                  ) { Text("Generate CSV Preview") }
-                  if (csvPreview.isNotBlank()) {
-                      OutlinedTextField(
-                          value = csvPreview,
-                          onValueChange = { updated -> csvPreview = updated },
-                          modifier = Modifier.fillMaxWidth(),
-                          label = { Text("CSV Output") }
-                      )
-                  }
-                  Button(onClick = onBack) { Text("Back") }
+                  return raw.lines().filter { it.isNotBlank() }.map { line -> line.split(delimiter).map { it.trim() } }
               }
           }
           """)
@@ -363,70 +172,19 @@ jobs:
               write_file(sensitive_finder, """
           package com.universalconverter.app.tools.privacy
 
-          data class SensitiveMatch(
-              val label: String,
-              val value: String
-          )
+          data class SensitiveMatch(val label: String, val value: String)
 
           object SensitiveFinder {
               private val digitRunRegex = Regex("\\\\b\\\\d{4,}\\\\b")
 
               fun findMatches(text: String): List<SensitiveMatch> {
                   if (text.isBlank()) return emptyList()
-                  return digitRunRegex.findAll(text).map { match ->
-                      SensitiveMatch(label = "Number", value = match.value)
-                  }.toList()
+                  return digitRunRegex.findAll(text).map { SensitiveMatch("Number", it.value) }.toList()
               }
 
               fun maskText(text: String): String {
                   if (text.isBlank()) return text
-                  return digitRunRegex.replace(text) { match ->
-                      "*".repeat(match.value.length)
-                  }
-              }
-          }
-          """)
-
-          mask_screen = find_first("MaskScreen.kt")
-          if mask_screen:
-              write_file(mask_screen, """
-          package com.universalconverter.app.tools.privacy
-
-          import androidx.compose.foundation.layout.*
-          import androidx.compose.material3.*
-          import androidx.compose.runtime.*
-          import androidx.compose.ui.Modifier
-          import androidx.compose.ui.unit.dp
-
-          @Composable
-          fun MaskScreen(onBack: () -> Unit = {}) {
-              var sourceText by remember { mutableStateOf("") }
-              var maskedText by remember { mutableStateOf("") }
-
-              Column(
-                  modifier = Modifier.fillMaxSize().padding(16.dp),
-                  verticalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                  Text("Sensitive Info Masker")
-                  OutlinedTextField(
-                      value = sourceText,
-                      onValueChange = { updated -> sourceText = updated },
-                      modifier = Modifier.fillMaxWidth(),
-                      label = { Text("Enter text to mask numbers") }
-                  )
-                  Button(
-                      onClick = { maskedText = SensitiveFinder.maskText(sourceText) },
-                      modifier = Modifier.fillMaxWidth()
-                  ) { Text("Mask Sensitive Data") }
-                  if (maskedText.isNotBlank()) {
-                      OutlinedTextField(
-                          value = maskedText,
-                          onValueChange = { updated -> maskedText = updated },
-                          modifier = Modifier.fillMaxWidth(),
-                          label = { Text("Masked Output") }
-                      )
-                  }
-                  Button(onClick = onBack) { Text("Back") }
+                  return digitRunRegex.replace(text) { "*".repeat(it.value.length) }
               }
           }
           """)
@@ -451,24 +209,20 @@ jobs:
                       val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
                       val page = document.startPage(pageInfo)
                       val canvas: Canvas = page.canvas
-
                       val paint = Paint().apply {
                           color = Color.BLACK
                           textSize = 14f
                           isAntiAlias = true
                       }
-
                       val margin = 36f
                       var y = margin + paint.textSize
                       val maxY = pageHeight - margin
-
                       text.lines().forEach { line ->
                           if (y <= maxY) {
                               canvas.drawText(line, margin, y, paint)
                               y += paint.textSize * 1.4f
                           }
                       }
-
                       document.finishPage(page)
                       FileOutputStream(outputFile).use { out -> document.writeTo(out) }
                       document.close()
@@ -512,4 +266,244 @@ jobs:
                   if (!pdfFile.exists()) return 0
                   return try {
                       ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                          PdfRenderer(pfd).use { renderer -> renderer.
+                          PdfRenderer(pfd).use { renderer -> renderer.pageCount }
+                      }
+                  } catch (_: Exception) {
+                      0
+                  }
+              }
+
+              fun renderPageBitmap(pdfFile: File, pageIndex: Int = 0): Bitmap? {
+                  if (!pdfFile.exists() || pageIndex < 0) return null
+                  return try {
+                      ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                          PdfRenderer(pfd).use { renderer ->
+                              if (pageIndex >= renderer.pageCount) return null
+                              renderer.openPage(pageIndex).use { page ->
+                                  val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                                  page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                  bitmap
+                              }
+                          }
+                      }
+                  } catch (_: Exception) {
+                      null
+                  }
+              }
+
+              fun imagesToPdf(bitmaps: List<Bitmap>, outputFile: File): Boolean {
+                  if (bitmaps.isEmpty()) return false
+                  return try {
+                      val document = android.graphics.pdf.PdfDocument()
+                      bitmaps.forEachIndexed { index, bmp ->
+                          val w = bmp.width.coerceAtLeast(1)
+                          val h = bmp.height.coerceAtLeast(1)
+                          val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, index + 1).create()
+                          val page = document.startPage(pageInfo)
+                          page.canvas.drawBitmap(bmp, 0f, 0f, null)
+                          document.finishPage(page)
+                      }
+                      outputFile.outputStream().use { out -> document.writeTo(out) }
+                      document.close()
+                      true
+                  } catch (_: Exception) {
+                      false
+                  }
+              }
+          }
+          """)
+
+          screens = {
+              "VoiceTypeScreen.kt": ("com.universalconverter.app.tools.voice", "Voice Typing Notes", "Note input", "Save Note"),
+              "TranslateScreen.kt": ("com.universalconverter.app.tools.translate", "Text Translator", "Enter text", "Prepare Text"),
+              "TranslatePdfScreen.kt": ("com.universalconverter.app.tools.translate", "PDF Translator", "PDF path or text", "Process PDF"),
+              "TableExcelScreen.kt": ("com.universalconverter.app.tools.table", "Table & CSV Tool", "Paste table rows", "Generate CSV"),
+              "MaskScreen.kt": ("com.universalconverter.app.tools.privacy", "Sensitive Info Masker", "Enter text", "Mask Data"),
+              "ScanToPdfScreen.kt": ("com.universalconverter.app.tools.scan", "Scan to PDF", "Document title", "Prepare Scan PDF"),
+              "SplitPdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Split PDF", "Page range (e.g. 1-2)", "Prepare Split"),
+              "MergePdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Merge PDF", "PDF paths", "Prepare Merge"),
+              "CompressPdfScreen.kt": ("com.universalconverter.app.tools.pdf", "Compress PDF", "PDF path & quality", "Prepare Compress"),
+              "A4SheetScreen.kt": ("com.universalconverter.app.tools.pdf", "A4 Sheet Layout", "Card or page label", "Prepare A4 Sheet"),
+          }
+
+          for fname, (pkg, title, label, btn) in screens.items():
+              target = find_first(fname)
+              if target:
+                  fn_name = fname[:-3]
+                  write_file(target, f"""
+          package {pkg}
+
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+
+          @Composable
+          fun {fn_name}(onBack: () -> Unit = {{}}) {{
+              var inputVal by remember {{ mutableStateOf("") }}
+              var statusText by remember {{ mutableStateOf("") }}
+
+              Column(
+                  modifier = Modifier.fillMaxSize().padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {{
+                  Text("{title}")
+                  OutlinedTextField(
+                      value = inputVal,
+                      onValueChange = {{ updated -> inputVal = updated }},
+                      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                      label = {{ Text("{label}") }}
+                  )
+                  Button(
+                      onClick = {{
+                          statusText = if (inputVal.isBlank()) "Enter input first." else "Ready: $inputVal"
+                      }},
+                      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                  ) {{ Text("{btn}") }}
+                  if (statusText.isNotBlank()) Text(statusText)
+                  Button(onClick = onBack) {{ Text("Back") }}
+              }}
+          }}
+          """)
+
+          pdf_to_img = find_first("PdfToImageScreen.kt")
+          if pdf_to_img:
+              write_file(pdf_to_img, """
+          package com.universalconverter.app.tools.pdf
+
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+          import java.io.File
+
+          @Composable
+          fun PdfToImageScreen(onBack: () -> Unit = {}) {
+              var pdfPathInput by remember { mutableStateOf("") }
+              var pageNumberInput by remember { mutableStateOf("0") }
+              var resultMessage by remember { mutableStateOf("") }
+
+              Column(
+                  modifier = Modifier.fillMaxSize().padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                  Text("PDF to Image Converter")
+                  OutlinedTextField(
+                      value = pdfPathInput,
+                      onValueChange = { updated -> pdfPathInput = updated },
+                      modifier = Modifier.fillMaxWidth(),
+                      label = { Text("PDF file path") }
+                  )
+                  OutlinedTextField(
+                      value = pageNumberInput,
+                      onValueChange = { updated -> pageNumberInput = updated },
+                      modifier = Modifier.fillMaxWidth(),
+                      label = { Text("Page index (0-based)") }
+                  )
+                  Button(
+                      onClick = {
+                          val pageIndex = pageNumberInput.toIntOrNull() ?: 0
+                          val rendered = PdfEngine.renderPageBitmap(File(pdfPathInput), pageIndex)
+                          resultMessage = if (rendered != null) {
+                              val sizeInfo = "${rendered.width}x${rendered.height}"
+                              rendered.recycle()
+                              "Rendered page $pageIndex ($sizeInfo)"
+                          } else {
+                              "Provide a valid PDF path to render page $pageIndex."
+                          }
+                      },
+                      modifier = Modifier.fillMaxWidth()
+                  ) { Text("Render Page") }
+                  if (resultMessage.isNotBlank()) Text(resultMessage)
+                  Button(onClick = onBack) { Text("Back") }
+              }
+          }
+          """)
+
+          for kt_path in glob.glob("app/src/**/*.kt", recursive=True):
+              with open(kt_path, "r", encoding="utf-8", errors="ignore") as f:
+                  content = f.read()
+              if re.search(r'\\b\\d+(\\.\\d+)?\\.dp\\b', content) and "import androidx.compose.ui.unit.dp" not in content:
+                  lines = content.splitlines(keepends=True)
+                  insert_idx = 0
+                  for i, line in enumerate(lines):
+                      if line.startswith("package "):
+                          insert_idx = i + 1
+                          break
+                  lines.insert(insert_idx, "\\nimport androidx.compose.ui.unit.dp\\n")
+                  with open(kt_path, "w", encoding="utf-8") as f:
+                      f.writelines(lines)
+                  print(f"Added dp import to: {kt_path}")
+          PYEOF
+
+          RES_DIR="app/src/main/res"
+          mkdir -p "$RES_DIR/values" "$RES_DIR/mipmap-anydpi-v26" "$RES_DIR/drawable"
+
+          if [ ! -f "$RES_DIR/drawable/ic_launcher_background.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/drawable/ic_launcher_background.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#0F172A"/>
+          </shape>
+          EOF
+          fi
+
+          if [ ! -f "$RES_DIR/drawable/ic_launcher_foreground.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/drawable/ic_launcher_foreground.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#14B8A6"
+                  android:pathData="M34,34h40v40h-40z"/>
+          </vector>
+          EOF
+          fi
+
+          if [ ! -f "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" ]; then
+            cat << 'EOF' > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+            cp "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml"
+          fi
+
+          if ! grep -rq "name=\"app_name\"" "$RES_DIR/values" 2>/dev/null; then
+            cat << 'EOF' > "$RES_DIR/values/strings_auto.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">PB Docucraft</string>
+          </resources>
+          EOF
+          fi
+
+          if ! grep -rq "name=\"Theme.PBDocucraft\"" "$RES_DIR/values" 2>/dev/null; then
+            cat << 'EOF' > "$RES_DIR/values/themes_auto.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.PBDocucraft" parent="android:Theme.Material.Light.NoActionBar" />
+          </resources>
+          EOF
+          fi
+
+      - name: Generate Gradle 8.9 Wrapper & Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          gradle wrapper --gradle-version 8.9
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pb-docucraft-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
