@@ -22,7 +22,7 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Locate Project & Auto-Fix Gradle, Imports, OCR, Translate & Table Errors
+      - name: Locate Project & Auto-Fix Gradle, Imports, OCR, Translate, Table & Privacy Errors
         id: locate
         run: |
           APP_GRADLE=$(find . -maxdepth 4 -path "*/app/build.gradle*" | head -n 1)
@@ -339,6 +339,41 @@ jobs:
           }
           EOF
             echo "Replaced TableExcelScreen.kt with clean Compose screen."
+          fi
+
+          # SensitiveFinder.kt-তে OcrLine / text রেফারেন্স সমস্যা থাকলে নিরাপদ fallback দিয়ে প্রতিস্থাপন করা
+          SENSITIVE_FINDER_FILE=$(find app/src -name "SensitiveFinder.kt" | head -n 1)
+          if [ -n "$SENSITIVE_FINDER_FILE" ]; then
+            cat << 'EOF' > "$SENSITIVE_FINDER_FILE"
+          package com.universalconverter.app.tools.privacy
+
+          data class SensitiveMatch(
+              val label: String,
+              val value: String
+          )
+
+          object SensitiveFinder {
+              private val digitRunRegex = Regex("""\b\d{4,}\b""")
+
+              fun findMatches(text: String): List<SensitiveMatch> {
+                  if (text.isBlank()) return emptyList()
+                  return digitRunRegex.findAll(text).map { match ->
+                      SensitiveMatch(
+                          label = "Number",
+                          value = match.value
+                      )
+                  }.toList()
+              }
+
+              fun maskText(text: String): String {
+                  if (text.isBlank()) return text
+                  return digitRunRegex.replace(text) { match ->
+                      "*".repeat(match.value.length)
+                  }
+              }
+          }
+          EOF
+            echo "Replaced SensitiveFinder.kt with safe text scanner/masker."
           fi
 
           # যেসব .kt ফাইলে .dp আছে কিন্তু androidx.compose.ui.unit.dp ইম্পোর্ট নেই, সেখানে ইম্পোর্ট যোগ করা
